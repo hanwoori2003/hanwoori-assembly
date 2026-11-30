@@ -95,8 +95,8 @@ function migrateAssemblyScheduleItems(scheduleList) {
 
         if (OFFICIAL_SCHEDULE_DESCS[copy.id]) {
             const currentDesc = String(copy.desc || "");
-            const hasLegacyDesc = /(164명|136명|131명|88명|140명|91명|12개|6개|지휘자\s*임기|대외수익)/.test(currentDesc);
-            if (hasLegacyDesc || currentDesc !== OFFICIAL_SCHEDULE_DESCS[copy.id]) {
+            const hasLegacyDesc = /(164명|136명|140명|91명|12개|6개|지휘자\s*임기|대외수익)/.test(currentDesc);
+            if (!currentDesc.trim() || hasLegacyDesc) {
                 copy.desc = OFFICIAL_SCHEDULE_DESCS[copy.id];
                 changed = true;
             }
@@ -104,7 +104,7 @@ function migrateAssemblyScheduleItems(scheduleList) {
 
         if (OFFICIAL_SCHEDULE_BUTTONS[copy.id]) {
             const expected = OFFICIAL_SCHEDULE_BUTTONS[copy.id];
-            if (copy.targetTab !== expected.targetTab || copy.btnLabel !== expected.btnLabel) {
+            if (expected.targetTab && !copy.targetTab && !copy.btnLabel && rawTarget === "sectionConcertReview") {
                 copy.targetTab = expected.targetTab;
                 copy.btnLabel = expected.btnLabel;
                 changed = true;
