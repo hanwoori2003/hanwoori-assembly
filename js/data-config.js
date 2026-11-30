@@ -370,7 +370,7 @@ const INITIAL_ANNUAL_EVENTS = [
 function getDefaultState() {
   return {
     sessionTitle: "2026 삼성한우리합창단 정기총회",
-    totalAttendees: (typeof FULL_MEMBER_ROSTER !== "undefined" ? FULL_MEMBER_ROSTER.length : 135),
+    totalAttendees: 130,
     onsiteAttendees: 45,
     activeTab: "events",
     activeAgendaId: "ag-1",
@@ -388,7 +388,7 @@ function getDefaultState() {
       {
         id: "sch-1",
         title: "1. 개회 및 성원 보고",
-        desc: "재적 정단원 135명(기존 115명·신단 20명) 기준 단칙 제20조에 따른 개회 정족수(2/3 이상 90명)를 현장 참석 및 사전 쉐도우보팅(위임) 합산으로 충족하여 총회 개회를 선포하고, 현장 출석 단원 기준의 실시간 의결 정족수(2/3) 산정 원칙을 안내합니다.",
+        desc: "재적 정단원 130명 기준 단칙 제20조에 따른 개회 정족수(2/3 이상 87명)를 현장 참석 및 사전 쉐도우보팅(위임) 합산으로 충족하여 총회 개회를 선포하고, 현장 출석 단원 기준의 실시간 의결 정족수(2/3) 산정 원칙을 안내합니다.",
         status: "진행중",
         targetTab: "",
         btnLabel: ""

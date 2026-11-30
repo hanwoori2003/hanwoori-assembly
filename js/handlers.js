@@ -1989,7 +1989,7 @@ function exportAssemblyReportHtml() {
             '.badge-fail{color:#b91c1c;font-weight:bold;}' +
             '</style></head><body>' +
             '<h1>2026 삼성한우리합창단 정기총회 공식 의결 보고서</h1>' +
-            '<p><strong>기준 성원:</strong> 재적 정단원 135명 (개회 성원 90명 이상 위임 포함 성립) | <strong>현장 출석 인원:</strong> ' + onsite + '명 | <strong>의결 정족수(현장 2/3):</strong> ' + maj + '표 이상 찬성 필요</p>' +
+            '<p><strong>기준 성원:</strong> 재적 정단원 130명 (개회 성원 87명 이상 위임 포함 성립) | <strong>현장 출석 인원:</strong> ' + onsite + '명 | <strong>의결 정족수(현장 2/3):</strong> ' + maj + '표 이상 찬성 필요</p>' +
             '<h2>1. 정기총회 공식 식순 진행 현황</h2><ul>' +
             (appState.assemblySchedule || []).map(function(s) {
                 return '<li><strong>' + escapeHtml(s.title) + '</strong> [' + escapeHtml(s.status) + ']: ' + escapeHtml(s.desc) + '</li>';
@@ -2429,7 +2429,7 @@ window.updateOnsiteAttendeesFromInput = updateOnsiteAttendeesFromInput;
 
 function promptUpdateOnsiteAttendees() {
     const current = appState.onsiteAttendees || 45;
-    const input = prompt("현장에 실제로 출석한 단원 수를 입력해 주세요 (재적: 135명, 현장 2/3 찬성 시 가결):", String(current));
+    const input = prompt("현장에 실제로 출석한 단원 수를 입력해 주세요 (재적: 130명, 현장 2/3 찬성 시 가결):", String(current));
     if (input !== null && input.trim() !== "") {
         updateOnsiteAttendees(input.trim());
     }

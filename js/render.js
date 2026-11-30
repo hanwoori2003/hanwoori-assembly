@@ -2331,7 +2331,7 @@ function renderAdminView() {
     const curAttSpan = document.getElementById("adminCurrentAttendeesSpan");
     if (curAttSpan) curAttSpan.textContent = appState.totalAttendees;
     const officialCountSpan = document.getElementById("adminOfficialMemberCountSpan");
-    if (officialCountSpan) officialCountSpan.textContent = (typeof FULL_MEMBER_ROSTER !== "undefined" ? FULL_MEMBER_ROSTER.length : 135);
+    if (officialCountSpan) officialCountSpan.textContent = (appState && appState.totalAttendees) ? appState.totalAttendees : 130;
 
     const onsiteInp = document.getElementById("adminInputOnsiteAttendees");
     if (onsiteInp) onsiteInp.value = appState.onsiteAttendees || 45;
