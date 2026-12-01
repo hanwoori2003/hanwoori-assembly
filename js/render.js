@@ -2351,33 +2351,55 @@ function renderAdminView() {
     const activeCountEl = document.getElementById("adminActiveSessionsCount");
     const blockedCont = document.getElementById("adminBlockedMembersList");
     const blockedCountEl = document.getElementById("adminBlockedMembersCount");
+    const syncSt = getFirebaseSyncStatusSafe();
 
+    const SESSION_STALE_MS = 20 * 60 * 1000;
+    const nowMs = Date.now();
     const sessionsObj = (appState.activeSessions && typeof appState.activeSessions === "object") ? appState.activeSessions : {};
     const activeList = Object.keys(sessionsObj).map(function(k) { return sessionsObj[k]; }).filter(function(s) {
-        return s && s.memberId && s.active !== false;
+        if (!s || !s.memberId || s.active === false) return false;
+        if (s.memberId === appState.currentVoterId) return true;
+        const refIso = s.lastSeenAt || s.loggedInAt;
+        if (!refIso) return true;
+        const refMs = Date.parse(refIso);
+        return Number.isNaN(refMs) || (nowMs - refMs) <= SESSION_STALE_MS;
     }).sort(function(a, b) {
-        return String(b.loggedInAt || "").localeCompare(String(a.loggedInAt || ""));
+        return String(b.lastSeenAt || b.loggedInAt || "").localeCompare(String(a.lastSeenAt || a.loggedInAt || ""));
     });
 
     if (activeCountEl) activeCountEl.textContent = activeList.length;
     if (activeCont) {
+        let sessionBanner = "";
+        if (syncSt.mode === "cloud" && syncSt.sessionError) {
+            sessionBanner = '<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-[11px] text-rose-800 font-bold leading-relaxed">' +
+                '⚠️ 실시간 접속자 DB 동기화 오류: ' + escapeHtml(syncSt.sessionError) +
+                '<div class="font-normal text-rose-700 mt-0.5">Firebase Console → Firestore 규칙에서 <code>hanwoori_2026_sessions</code> 읽기/쓰기 권한을 허용해 주세요.</div>' +
+            '</div>';
+        }
         if (activeList.length === 0) {
-            activeCont.innerHTML = '<div class="text-center py-6 text-slate-400 text-xs">현재 실시간 접속 중인 단원이 없습니다.</div>';
+            activeCont.innerHTML = sessionBanner + '<div class="text-center py-6 text-slate-400 text-xs">현재 실시간 접속 중인 단원이 없습니다.</div>';
         } else {
-            activeCont.innerHTML = activeList.map(function(sess) {
+            activeCont.innerHTML = sessionBanner + activeList.map(function(sess) {
                 const isSelf = sess.memberId === appState.currentVoterId;
                 const timeStr = sess.loggedInAt ? new Date(sess.loggedInAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "";
+                const seenIso = sess.lastSeenAt || sess.loggedInAt;
+                const seenMs = seenIso ? Date.parse(seenIso) : NaN;
+                const isRecentlyActive = Number.isNaN(seenMs) || (nowMs - seenMs) <= 2 * 60 * 1000;
+                const seenStr = (!Number.isNaN(seenMs) && (nowMs - seenMs) >= 60 * 1000)
+                    ? (Math.floor((nowMs - seenMs) / 60000) + "분 전 활동")
+                    : "실시간";
+                const dotCls = isRecentlyActive ? "bg-emerald-500" : "bg-amber-400";
                 const meta = [sess.gen, sess.part].filter(Boolean).join(" · ");
                 const safeId = escapeHtml(sess.memberId).replace(/'/g, "\\'");
                 return '<div class="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">' +
                     '<div class="min-w-0">' +
                         '<div class="flex items-center gap-1.5">' +
-                            '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>' +
+                            '<span class="w-2 h-2 rounded-full ' + dotCls + ' shrink-0"></span>' +
                             '<span class="text-xs font-extrabold text-slate-900 truncate">' + escapeHtml(sess.name || sess.memberId) + '</span>' +
                             (sess.isExecutive ? '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800">운영진</span>' : '') +
                             (isSelf ? '<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700">본인</span>' : '') +
                         '</div>' +
-                        '<div class="text-[11px] text-slate-500 mt-0.5">' + escapeHtml(meta || "정단원") + (timeStr ? ' · ' + escapeHtml(timeStr) + ' 접속' : '') + '</div>' +
+                        '<div class="text-[11px] text-slate-500 mt-0.5">' + escapeHtml(meta || "정단원") + (timeStr ? ' · ' + escapeHtml(timeStr) + ' 접속' : '') + ' · ' + escapeHtml(seenStr) + '</div>' +
                     '</div>' +
                     (isSelf ? '' :
                         '<div class="flex items-center gap-1 shrink-0">' +
@@ -2396,10 +2418,17 @@ function renderAdminView() {
 
     if (blockedCountEl) blockedCountEl.textContent = blockedList.length;
     if (blockedCont) {
+        let blockedBanner = "";
+        if (syncSt.mode === "cloud" && syncSt.blockedError) {
+            blockedBanner = '<div class="p-2.5 rounded-xl bg-rose-100 border border-rose-300 text-[11px] text-rose-900 font-bold leading-relaxed">' +
+                '⚠️ 로그인 차단 DB 동기화 오류: ' + escapeHtml(syncSt.blockedError) +
+                '<div class="font-normal text-rose-800 mt-0.5">Firebase Console → Firestore 규칙에서 <code>hanwoori_2026/blocked_members</code> 권한을 허용해 주세요.</div>' +
+            '</div>';
+        }
         if (blockedList.length === 0) {
-            blockedCont.innerHTML = '<div class="text-center py-6 text-rose-400/80 text-xs">현재 로그인 차단된 단원이 없습니다.</div>';
+            blockedCont.innerHTML = blockedBanner + '<div class="text-center py-6 text-rose-400/80 text-xs">현재 로그인 차단된 단원이 없습니다.</div>';
         } else {
-            blockedCont.innerHTML = blockedList.map(function(b) {
+            blockedCont.innerHTML = blockedBanner + blockedList.map(function(b) {
                 const meta = [b.gen, b.part].filter(Boolean).join(" · ");
                 const safeId = escapeHtml(b.memberId).replace(/'/g, "\\'");
                 return '<div class="p-2.5 rounded-xl bg-white border border-rose-200 flex items-center justify-between gap-2 shadow-2xs">' +

@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. 총회 공유 설정 문서(config) 및 로그인 차단 명단(blocked_members)
+    match /hanwoori_2026/{docId} {
+      allow read, write: if docId in ["config", "blocked_members"];
+    }
+
+    // 2. 충돌 방지 개별 단원 투표 컬렉션 (안건 투표 & 단장 선거 투표)
+    match /hanwoori_2026_votes/{voteId} {
+      allow read: if true;
+      allow create, update: if request.resource.data.keys().hasAll(['type', 'memberKey', 'updatedAt'])
+                            && (request.resource.data.type == 'agenda' || request.resource.data.type == 'election' || request.resource.data.type == 'attendance');
+      allow delete: if true;
+    }
+
+    // 3. 실시간 로그인 접속자 세션 및 강제 로그아웃 상태
+    match /hanwoori_2026_sessions/{sessionId} {
+      allow read, write: if true;
+    }
+  }
+}

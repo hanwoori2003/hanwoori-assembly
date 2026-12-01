@@ -185,7 +185,7 @@ window.addEventListener("DOMContentLoaded", function() {
                 appState.currentSessionToken = "sess_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
                 saveStateToStorage({ skipCloudConfigPush: true, skipCloudPush: true });
             }
-            window.FirebaseSync.registerSessionInCloud(curVoter, appState.currentSessionToken);
+            window.FirebaseSync.registerSessionInCloud(curVoter, appState.currentSessionToken, { preserveIfKicked: true });
         }
     }
     updateHeaderScrollShadow();
@@ -222,15 +222,48 @@ window.addEventListener("DOMContentLoaded", function() {
         } catch (e) {}
     }
 
-    // Initialize session inactivity timeout (20 minutes)
+    // Initialize session inactivity timeout (20 minutes) & cloud heartbeat
     initSessionTimeoutMonitor();
+    initSessionHeartbeat();
 });
 
 // ============================================================
-// 세션 미활동 타임아웃 감지 및 자동 로그아웃 (20분 유휴 시 자동 종료)
+// 세션 미활동 타임아웃 감지 및 실시간 접속 하트비트 (20분 유휴 시 자동 종료)
 // ============================================================
 const SESSION_INACTIVITY_TIMEOUT_MS = 20 * 60 * 1000; // 20분
+const SESSION_HEARTBEAT_INTERVAL_MS = 60 * 1000; // 1분
 let lastUserActivityTime = Date.now();
+let lastHeartbeatSentAt = 0;
+
+function sendSessionHeartbeat(force) {
+    if (typeof window === "undefined" || !window.FirebaseSync || typeof window.FirebaseSync.heartbeatSessionInCloud !== "function") {
+        return;
+    }
+    const curVoter = (typeof getCurrentVoter === "function") ? getCurrentVoter() : null;
+    if (!curVoter || !appState || !appState.hasExplicitLogin) return;
+    const now = Date.now();
+    if (!force && (now - lastHeartbeatSentAt) < 30000) return;
+    lastHeartbeatSentAt = now;
+    if (!appState.currentSessionToken) {
+        appState.currentSessionToken = "sess_" + now + "_" + Math.random().toString(36).slice(2, 7);
+    }
+    window.FirebaseSync.heartbeatSessionInCloud(curVoter, appState.currentSessionToken);
+}
+
+function initSessionHeartbeat() {
+    setInterval(function() {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        sendSessionHeartbeat(false);
+    }, SESSION_HEARTBEAT_INTERVAL_MS);
+
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", function() {
+            if (document.visibilityState === "visible") {
+                sendSessionHeartbeat(false);
+            }
+        });
+    }
+}
 
 function recordUserActivity() {
     lastUserActivityTime = Date.now();
@@ -281,11 +314,20 @@ function initSessionTimeoutMonitor() {
 function handleSessionInactivityTimeout() {
     if (!appState || (!appState.hasExplicitLogin && !appState.currentVoterId)) return;
 
+    const prevVoterId = appState.currentVoterId;
     appState.currentVoterId = null;
     appState.currentVoterName = "";
+    appState.currentSessionToken = "";
     appState.hasExplicitLogin = false;
     appState.isAdminAuthenticated = false;
     appState.adminPreviewAsMember = false;
+
+    if (prevVoterId &&
+        typeof window !== "undefined" &&
+        window.FirebaseSync &&
+        typeof window.FirebaseSync.removeSessionFromCloud === "function") {
+        window.FirebaseSync.removeSessionFromCloud(prevVoterId);
+    }
 
     try {
         if (typeof sessionStorage !== "undefined") {
@@ -293,7 +335,7 @@ function handleSessionInactivityTimeout() {
         }
     } catch (e) {}
 
-    saveStateToStorage({ skipCloudConfigPush: true });
+    saveStateToStorage({ skipCloudConfigPush: true, skipCloudPush: true });
 
     const gate = document.getElementById("loginGateScreen");
     const shell = document.getElementById("appShell");

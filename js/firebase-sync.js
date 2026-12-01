@@ -22,6 +22,8 @@
         connected: false,
         mode: "local", // "cloud" | "local"
         error: null,
+        sessionError: null,
+        blockedError: null,
         lastSyncAt: null,
         projectId: ""
     };
@@ -618,6 +620,8 @@
                 connected: false,
                 mode: "local",
                 error: null,
+                sessionError: null,
+                blockedError: null,
                 lastSyncAt: null,
                 projectId: ""
             };
@@ -631,6 +635,8 @@
                 connected: false,
                 mode: "cloud",
                 error: "Firebase SDK를 불러오지 못했습니다. 인터넷 연결 또는 스크립트 차단을 확인하세요.",
+                sessionError: null,
+                blockedError: null,
                 lastSyncAt: null,
                 projectId: cfg.projectId || ""
             };
@@ -647,6 +653,8 @@
                 connected: false,
                 mode: "cloud",
                 error: null,
+                sessionError: null,
+                blockedError: null,
                 lastSyncAt: null,
                 projectId: cfg.projectId || ""
             };
@@ -711,6 +719,7 @@
             // 3) 실시간 로그인 세션 컬렉션 구독 (접속자 명단 & 강제 로그아웃 감지)
             var sessionsRef = db.collection(SESSIONS_COLLECTION);
             unsubSessions = sessionsRef.onSnapshot(function(snapshot) {
+                status.sessionError = null;
                 var s = getAppStateRef();
                 if (!s) return;
                 var nextSessions = {};
@@ -740,12 +749,15 @@
                 }
                 notifyUiRefresh();
             }, function(err) {
+                status.sessionError = formatFirebaseError(err);
                 console.warn("Sessions snapshot warning:", err);
+                notifyUiRefresh();
             });
 
             // 4) 로그인 차단 명단 문서 실시간 구독
             var blockedRef = db.collection(CONFIG_COLLECTION).doc(BLOCKED_DOC_ID);
             unsubBlocked = blockedRef.onSnapshot(function(doc) {
+                status.blockedError = null;
                 var s = getAppStateRef();
                 if (!s) return;
                 var data = (doc && doc.exists && typeof doc.data === "function") ? doc.data() : null;
@@ -762,7 +774,9 @@
                 }
                 notifyUiRefresh();
             }, function(err) {
+                status.blockedError = formatFirebaseError(err);
                 console.warn("Blocked members snapshot warning:", err);
+                notifyUiRefresh();
             });
         } catch (err) {
             db = null;
@@ -770,6 +784,8 @@
                 connected: false,
                 mode: "cloud",
                 error: formatFirebaseError(err),
+                sessionError: null,
+                blockedError: null,
                 lastSyncAt: null,
                 projectId: cfg.projectId || ""
             };
@@ -1114,6 +1130,8 @@
             connected: status.connected,
             mode: status.mode,
             error: status.error,
+            sessionError: status.sessionError,
+            blockedError: status.blockedError,
             lastSyncAt: status.lastSyncAt,
             projectId: status.projectId
         };
@@ -1139,10 +1157,9 @@
     }
     global.pushAttendanceVoteToCloud = pushAttendanceVoteToCloud;
 
-    function registerSessionInCloud(member, sessionToken) {
-        if (!member || !member.id) return Promise.resolve({ skipped: true });
-        var s = getAppStateRef();
-        var payload = {
+    function buildSessionPayload(member, sessionToken) {
+        var nowIso = new Date().toISOString();
+        return {
             memberId: String(member.id),
             name: String(member.name || ""),
             part: String(member.part || member.basePart || ""),
@@ -1151,19 +1168,109 @@
             sessionToken: String(sessionToken || ""),
             active: true,
             kickedToken: "",
-            loggedInAt: new Date().toISOString(),
-            lastSeenAt: new Date().toISOString()
+            loggedInAt: nowIso,
+            lastSeenAt: nowIso
         };
+    }
+
+    function registerSessionInCloud(member, sessionToken, options) {
+        if (!member || !member.id) return Promise.resolve({ skipped: true });
+        var opts = options || {};
+        var s = getAppStateRef();
+        var payload = buildSessionPayload(member, sessionToken);
+        if (!db || status.mode !== "cloud") {
+            if (s) {
+                if (!s.activeSessions || typeof s.activeSessions !== "object") s.activeSessions = {};
+                s.activeSessions[member.id] = payload;
+            }
+            return Promise.resolve({ skipped: true, reason: "local_mode" });
+        }
+        var docId = sanitizeKey(member.id);
+        var docRef = db.collection(SESSIONS_COLLECTION).doc(docId);
+
+        if (opts.preserveIfKicked) {
+            return docRef.get().then(function(doc) {
+                if (doc && doc.exists && typeof doc.data === "function") {
+                    var existing = doc.data();
+                    if (existing && existing.active === false) {
+                        var matchToken = !existing.kickedToken || !sessionToken || existing.kickedToken === sessionToken;
+                        if (matchToken) {
+                            if (typeof global.forceLocalLogoutByAdmin === "function") {
+                                global.forceLocalLogoutByAdmin("운영진에 의해 로그아웃되었습니다. (현장 참석 확인 후 다시 로그인해 주세요.)");
+                            }
+                            return { skipped: true, reason: "kicked" };
+                        }
+                    }
+                    if (existing && existing.loggedInAt && existing.active !== false && existing.sessionToken === String(sessionToken || "")) {
+                        payload.loggedInAt = existing.loggedInAt;
+                    }
+                }
+                if (s) {
+                    if (!s.activeSessions || typeof s.activeSessions !== "object") s.activeSessions = {};
+                    s.activeSessions[member.id] = payload;
+                }
+                return docRef.set(payload).then(function() {
+                    status.sessionError = null;
+                    return { ok: true };
+                });
+            }).catch(function(err) {
+                status.sessionError = formatFirebaseError(err);
+                console.warn("registerSessionInCloud warning:", err);
+                notifyUiRefresh();
+                return { ok: false, error: status.sessionError };
+            });
+        }
+
         if (s) {
             if (!s.activeSessions || typeof s.activeSessions !== "object") s.activeSessions = {};
             s.activeSessions[member.id] = payload;
+        }
+        return docRef.set(payload).then(function() {
+            status.sessionError = null;
+            return { ok: true };
+        }).catch(function(err) {
+            status.sessionError = formatFirebaseError(err);
+            console.warn("registerSessionInCloud warning:", err);
+            notifyUiRefresh();
+            return { ok: false, error: status.sessionError };
+        });
+    }
+
+    function heartbeatSessionInCloud(member, sessionToken) {
+        if (!member || !member.id) return Promise.resolve({ skipped: true });
+        var nowIso = new Date().toISOString();
+        var s = getAppStateRef();
+        if (s && s.activeSessions && s.activeSessions[member.id] && s.activeSessions[member.id].active !== false) {
+            s.activeSessions[member.id].lastSeenAt = nowIso;
         }
         if (!db || status.mode !== "cloud") {
             return Promise.resolve({ skipped: true, reason: "local_mode" });
         }
         var docId = sanitizeKey(member.id);
-        return db.collection(SESSIONS_COLLECTION).doc(docId).set(payload).catch(function(err) {
-            console.warn("registerSessionInCloud warning:", err);
+        var docRef = db.collection(SESSIONS_COLLECTION).doc(docId);
+        return docRef.get().then(function(doc) {
+            if (!doc || !doc.exists) {
+                return docRef.set(buildSessionPayload(member, sessionToken)).then(function() {
+                    status.sessionError = null;
+                    return { ok: true, recreated: true };
+                });
+            }
+            var d = typeof doc.data === "function" ? doc.data() : null;
+            if (d && d.active === false) {
+                return { skipped: true, reason: "inactive" };
+            }
+            return docRef.update({
+                lastSeenAt: nowIso,
+                sessionToken: String(sessionToken || "")
+            }).then(function() {
+                status.sessionError = null;
+                return { ok: true };
+            });
+        }).catch(function(err) {
+            status.sessionError = formatFirebaseError(err);
+            console.warn("heartbeatSessionInCloud warning:", err);
+            notifyUiRefresh();
+            return { ok: false, error: status.sessionError };
         });
     }
 
@@ -1177,8 +1284,14 @@
             return Promise.resolve({ skipped: true, reason: "local_mode" });
         }
         var docId = sanitizeKey(memberId);
-        return db.collection(SESSIONS_COLLECTION).doc(docId).delete().catch(function(err) {
+        return db.collection(SESSIONS_COLLECTION).doc(docId).delete().then(function() {
+            status.sessionError = null;
+            return { ok: true };
+        }).catch(function(err) {
+            status.sessionError = formatFirebaseError(err);
             console.warn("removeSessionFromCloud warning:", err);
+            notifyUiRefresh();
+            return { ok: false, error: status.sessionError };
         });
     }
 
@@ -1197,8 +1310,14 @@
             active: false,
             kickedToken: String(sessionToken || ""),
             kickedAt: new Date().toISOString()
-        }, { merge: true }).catch(function(err) {
+        }, { merge: true }).then(function() {
+            status.sessionError = null;
+            return { ok: true };
+        }).catch(function(err) {
+            status.sessionError = formatFirebaseError(err);
             console.warn("kickSessionInCloud warning:", err);
+            notifyUiRefresh();
+            return { ok: false, error: status.sessionError };
         });
     }
 
@@ -1209,8 +1328,14 @@
         return db.collection(CONFIG_COLLECTION).doc(BLOCKED_DOC_ID).set({
             members: deepClone(blockedMap || {}),
             updatedAt: new Date().toISOString()
+        }).then(function() {
+            status.blockedError = null;
+            return { ok: true };
         }).catch(function(err) {
+            status.blockedError = formatFirebaseError(err);
             console.warn("pushBlockedMembersToCloud warning:", err);
+            notifyUiRefresh();
+            return { ok: false, error: status.blockedError };
         });
     }
 
@@ -1226,6 +1351,7 @@
         resetElectionVotesInCloud: resetElectionVotesInCloud,
         resetVotesInCloud: resetVotesInCloud,
         registerSessionInCloud: registerSessionInCloud,
+        heartbeatSessionInCloud: heartbeatSessionInCloud,
         removeSessionFromCloud: removeSessionFromCloud,
         kickSessionInCloud: kickSessionInCloud,
         pushBlockedMembersToCloud: pushBlockedMembersToCloud,
