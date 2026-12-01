@@ -123,13 +123,10 @@
             </button>
 
             <!-- Subtle Footer Note -->
-            <div class="mt-6 pt-4 border-t border-slate-100 text-center space-y-2.5">
+            <div class="mt-6 pt-4 border-t border-slate-100 text-center">
                 <p class="text-[11px] sm:text-xs text-slate-400 leading-relaxed break-keep">
                     재적 정단원 130명 · 운영진 로그인 시 관리 메뉴가 자동 활성화됩니다.
                 </p>
-                <a href="./2026/" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 text-[11px] font-bold transition">
-                    <span>📁</span><span>2026 정기총회 확정 결과 아카이브 보기</span>
-                </a>
             </div>
         </div>
     </div>
@@ -143,16 +140,18 @@
         <div class="max-w-7xl mx-auto px-2.5 sm:px-6">
             <!-- Row 1: Responsive compact bar (fits 360px mobile & spacious PC) -->
             <div class="flex items-center justify-between gap-x-1.5 sm:gap-x-2 min-h-[44px] py-1.5 sm:py-0 sm:h-12 border-b border-slate-800/80 text-xs w-full">
-                <!-- Left: Brand Icon + Title + Quorum Badge (shrink-0 prevents mobile truncation) -->
-                <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-                    <div id="headerBrandHomeBtn" role="button" tabindex="0" onclick="switchMainTab('events')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchMainTab('events'); }" title="첫 페이지(2026 정기총회)로 이동" aria-label="2026 삼성한우리합창단 정기총회 첫 페이지로 이동" class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 cursor-pointer hover:opacity-80 transition rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+                <!-- Left: Brand Icon + Year Selector + Title + Quorum Badge -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div id="headerBrandHomeBtn" role="button" tabindex="0" onclick="switchMainTab('events')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchMainTab('events'); }" title="첫 페이지(2026 정기총회)로 이동" aria-label="2026 삼성한우리합창단 정기총회 첫 페이지로 이동" class="flex items-center gap-1.5 sm:gap-2 shrink-0 cursor-pointer hover:opacity-80 transition rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
                         <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-black text-xs shadow-md shrink-0">
                             ♫
                         </div>
-                        <div class="flex items-center shrink-0">
-                            <span class="font-black text-xs sm:text-base text-white tracking-tight whitespace-nowrap">2026 삼성한우리 정기총회</span>
-                        </div>
                     </div>
+                    <select id="assemblyYearSelect" aria-label="총회 연도 및 아카이브 선택" onchange="if(this.value){window.location.href=this.value;}" class="bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 rounded-md px-1 sm:px-1.5 py-0.5 text-[11px] sm:text-xs font-extrabold cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400 shrink-0">
+                        <option value="" selected>2026</option>
+                        <option value="./2026/">📁 2026 아카이브</option>
+                    </select>
+                    <button type="button" onclick="switchMainTab('events')" title="첫 페이지(정기총회)로 이동" class="font-black text-xs sm:text-base text-white tracking-tight whitespace-nowrap hover:opacity-80 transition cursor-pointer shrink-0">삼성한우리 정기총회</button>
                     <!-- Quorum Badge (visible on md+ to prevent mobile crowding) -->
                     <div class="hidden md:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] text-slate-300 shrink-0">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
